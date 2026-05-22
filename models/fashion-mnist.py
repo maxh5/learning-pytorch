@@ -1,9 +1,15 @@
 import torch
 import torch.nn as nn
 import torch.optim as optim
+from pathlib import Path
 from torchvision import datasets, transforms
 from torch.utils.data import DataLoader, random_split
 from torch.utils.tensorboard import SummaryWriter
+
+
+def format_hparam(value):
+    return str(value).replace(".", "p").replace("-", "neg")
+
 
 class Network(nn.Module):
     def __init__(self):
@@ -11,9 +17,9 @@ class Network(nn.Module):
 
         self.flatten = nn.Flatten()
         self.linear_relu_stack = nn.Sequential(
-            nn.Linear(28*28, 128),
+            nn.Linear(28*28, 256),
             nn.ReLU(),
-            nn.Linear(128, 10)
+            nn.Linear(256, 10)
         )
     
     def forward(self, x):
@@ -22,27 +28,25 @@ class Network(nn.Module):
         return logits
     
 
-def main():
-    # HYPERPARAMETERS
-    learning_rate = 0.1
-    batch_size = 128
-    max_epochs = 100
-    patience = 3 # early stop
-    weight_decay = 1e-4
-
+def run_experiment(learning_rate, batch_size, max_epochs, patience, weight_decay):
     # EXPERIMENT INFO:
-    architecture = "mlp-784-128-10"
+    architecture = "mlp-784-256-10"
     optimizer_name = "SGD"
     run_name = (
-        f"mnist_arch={architecture}_lr={learning_rate}_batch={batch_size}_"
-        f"opt={optimizer_name}_wd={weight_decay}"
+        f"fashion_mnist_arch={architecture}_lr={format_hparam(learning_rate)}_"
+        f"batch={batch_size}_opt={optimizer_name}_wd={format_hparam(weight_decay)}"
     )
+    checkpoint_path = Path(
+        f"checkpoints/fashion-mnist/{run_name}-best-model.pth"
+    )
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     # LOAD DATASET
     train_loader, val_loader, test_loader = load_dataset(batch_size)
 
     # INITIALIZE MODEL
-    device = "cpu"
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    print(f"Using {device}")
     model = Network().to(device)
 
     # INITIALIZE WRITER
@@ -80,7 +84,7 @@ def main():
             
             torch.save(
                 model.state_dict(),
-                "checkpoints/best_model.pth"
+                checkpoint_path
             )
         
         else:
@@ -93,7 +97,7 @@ def main():
     
     # TEST WITH BEST MODEL
     model.load_state_dict(
-        torch.load("./checkpoints/best_model.pth")
+        torch.load(checkpoint_path)
     )
 
     print(f"\n------- FINAL TEST PERFORMANCE -------\n")
@@ -122,6 +126,30 @@ def main():
     print(f"Test Accuracy: {100 * test_accuracy:.2f}%")
 
     print("\nDone!")
+
+    return {
+        "run_name": run_name,
+        "learning_rate": learning_rate,
+        "batch_size": batch_size,
+        "max_epochs": max_epochs,
+        "patience": patience,
+        "weight_decay": weight_decay,
+        "best_val_loss": best_val_loss,
+        "test_loss": test_loss,
+        "test_accuracy": test_accuracy,
+        "checkpoint_path": str(checkpoint_path),
+    }
+
+
+def main():
+    # HYPERPARAMETERS
+    learning_rate = 0.1
+    batch_size = 512
+    max_epochs = 100
+    patience = 10 # early stop
+    weight_decay = 1e-4
+
+    run_experiment(learning_rate, batch_size, max_epochs, patience, weight_decay)
 
 
 def train(dataloader, model, loss_fn, optimizer, device):

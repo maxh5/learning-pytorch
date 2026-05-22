@@ -14,7 +14,7 @@ __pycache__/
 data/
 
 # Training outputs
-runs/
+# runs/
 checkpoints/
 *.pt
 *.pth
